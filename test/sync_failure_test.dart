@@ -167,10 +167,10 @@ void main() {
       await _insertPending('bad-1');
       await _insertPending('bad-2');
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _dbHelperFailingFor({'bad-1', 'bad-2'}),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.wifi]);
@@ -183,10 +183,10 @@ void main() {
     test('reports nothing when the uploads succeed', () async {
       await _insertPending('good');
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _dbHelperFailingFor({}),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.mobile]);
@@ -199,10 +199,10 @@ void main() {
         () async {
       await _insertPending('bad');
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _dbHelperFailingFor({'bad'}),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.wifi]);
@@ -220,10 +220,10 @@ void main() {
       await _insertPending('bad');
       final attempts = <String>[];
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _countingDbHelper({'bad'}, attempts),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.wifi]);
@@ -237,14 +237,34 @@ void main() {
       expect(reported, [1]);
     });
 
+    test('shows one message when the home screen creates the controller twice',
+        () async {
+      await _insertPending('bad');
+      final reported = <int>[];
+      HomeController build() => HomeController(
+            dbHelper: _dbHelperFailingFor({'bad'}),
+            syncFailedCallback: reported.add,
+          );
+      // Each home page widget calls Get.put(HomeController()).
+      final controller = Get.put(build());
+      Get.put(build());
+      await controller.getTaskData();
+
+      connectivity.changes.add([ConnectivityResult.wifi]);
+      await _waitFor(() => reported.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(reported, [1]);
+    });
+
     test('warns again when the number of failed tasks changes', () async {
       await _insertPending('bad-1');
       final attempts = <String>[];
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _countingDbHelper({'bad-1', 'bad-2'}, attempts),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.wifi]);
@@ -263,10 +283,10 @@ void main() {
       final failingKeys = {'first', 'second'};
       final attempts = <String>[];
       final reported = <int>[];
-      final controller = HomeController(
+      final controller = Get.put(HomeController(
         dbHelper: _countingDbHelper(failingKeys, attempts),
         syncFailedCallback: reported.add,
-      );
+      ));
       await controller.getTaskData();
 
       connectivity.changes.add([ConnectivityResult.wifi]);
