@@ -36,6 +36,7 @@ class HomeController extends GetxController {
   int _lastReportedFailed = 0;
   RxList list = [].obs;
   Connectivity? connectivity;
+  final List<StreamSubscription> _subscriptions = [];
   final searchController = TextEditingController().obs;
   HomeController({
     DbHelper? dbHelper,
@@ -49,65 +50,77 @@ class HomeController extends GetxController {
     if (userData['NAME'] == null) {
       getUserData();
     }
-    // check for set listeners only for one time
-    if (connectivity == null) {
-      if (kUseFirebase) {
-        String str = FirebaseService.auth.currentUser!.email.toString();
-        String node = str.substring(0, str.indexOf('@'));
-        // listener for changing live database
-        FirebaseDatabase.instance
-            .ref('Tasks')
-            .child(node)
-            .onValue
-            .listen((event) async {
-          // check if live database has more child than local
+    getTaskData();
+  }
 
-          getTaskData();
-          for (var element in event.snapshot.children) {
-            if (!await db.isRowExists(
-                element.child('key').value.toString(), 'Tasks')) {
-              db
-                  .saveRemoteTask(TaskModel.fromFirebase(element.value as Map))
-                  .then((value) {
-                getTaskData();
-              });
-            }
-          }
-        });
+  // Get.put builds a new controller each time a widget calls it, but only the
+  // registered one is initialized, so the listeners must live here.
+  @override
+  void onInit() {
+    super.onInit();
+    if (kUseFirebase) {
+      String str = FirebaseService.auth.currentUser!.email.toString();
+      String node = str.substring(0, str.indexOf('@'));
+      // listener for changing live database
+      _subscriptions.add(FirebaseDatabase.instance
+          .ref('Tasks')
+          .child(node)
+          .onValue
+          .listen((event) async {
+        // check if live database has more child than local
 
-        FirebaseDatabase.instance
-            .ref('Tasks')
-            .child(node)
-            .onChildChanged
-            .listen((event) async {
-          // check if live database has more child than local
-          getTaskData();
-          for (var element in event.snapshot.children) {
+        getTaskData();
+        for (var element in event.snapshot.children) {
+          if (!await db.isRowExists(
+              element.child('key').value.toString(), 'Tasks')) {
             db
-                .update(TaskModel.fromFirebase(element.value as Map))
+                .saveRemoteTask(TaskModel.fromFirebase(element.value as Map))
                 .then((value) {
               getTaskData();
             });
           }
-        });
-      }
-      connectivity = Connectivity();
-      // listener for internet state
-      connectivity!.onConnectivityChanged.listen((event) async {
-        if (event.contains(ConnectivityResult.mobile) ||
-            event.contains(ConnectivityResult.wifi) ||
-            event.contains(ConnectivityResult.ethernet)) {
-          await _syncAndReport();
         }
-      });
+      }));
+
+      _subscriptions.add(FirebaseDatabase.instance
+          .ref('Tasks')
+          .child(node)
+          .onChildChanged
+          .listen((event) async {
+        // check if live database has more child than local
+        getTaskData();
+        for (var element in event.snapshot.children) {
+          db.update(TaskModel.fromFirebase(element.value as Map)).then((value) {
+            getTaskData();
+          });
+        }
+      }));
     }
-    getTaskData();
+    connectivity = Connectivity();
+    // listener for internet state
+    _subscriptions
+        .add(connectivity!.onConnectivityChanged.listen((event) async {
+      if (event.contains(ConnectivityResult.mobile) ||
+          event.contains(ConnectivityResult.wifi) ||
+          event.contains(ConnectivityResult.ethernet)) {
+        await _syncAndReport();
+      }
+    }));
     // Retry what an earlier session could not upload, e.g. on a Wi-Fi
     // without internet, where no connectivity change event fires.
     db.isOnline().then((online) {
       if (online) _syncAndReport();
     });
   }
+
+  @override
+  void onClose() {
+    for (final subscription in _subscriptions) {
+      subscription.cancel();
+    }
+    super.onClose();
+  }
+
   checkData() {
     int count = 0;
     for (int i = 0; i < list.length; i++) {
