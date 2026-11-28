@@ -175,7 +175,7 @@ void main() {
 
     test('drops the keys once the upload succeeds on reconnect', () async {
       await _insertPending('offline-1');
-      final controller = HomeController();
+      final controller = Get.put(HomeController());
       await controller.getTaskData();
       expect(controller.pendingKeys.toSet(), {'offline-1'});
 
