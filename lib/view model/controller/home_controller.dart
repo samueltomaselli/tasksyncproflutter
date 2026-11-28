@@ -184,8 +184,9 @@ class HomeController extends GetxController {
     for (final task in await db.getPendingUploads()) {
       try {
         // Firebase waits instead of failing on a network without internet.
-        await db.syncPendingUpload(task).timeout(db.uploadTimeout);
-        synced++;
+        if (await db.syncPendingUpload(task).timeout(db.uploadTimeout)) {
+          synced++;
+        }
       } catch (e) {
         failed++;
         debugPrint('Could not upload task ${task.key}: $e');
