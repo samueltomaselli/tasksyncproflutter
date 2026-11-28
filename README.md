@@ -173,6 +173,21 @@ Cada integrante entrega seu diário de bordo individual (modelo "Diário de Bord
 
 ---
 
+## Sprint 3 — Análise, Projeto e Desenvolvimento Ágil (Equipe 6)
+
+### Padrão de projeto aplicado: Strategy (REUSO01)
+
+**Onde:** na regra que decide quanto tempo esperar antes de tentar enviar de novo as tarefas que ficaram em `PendingUploads` (criada na US03).
+
+- [`lib/view model/services/retry_policy.dart`](lib/view%20model/services/retry_policy.dart): a interface `RetryPolicy`, com `nextDelay(int attempt)`, e a implementação `ExponentialBackoffRetryPolicy`. A espera começa em 5 s e dobra a cada rodada que falha, até no máximo 5 min.
+- [`lib/view model/controller/home_controller.dart`](lib/view%20model/controller/home_controller.dart): o `HomeController` recebe a `RetryPolicy` pelo construtor, do mesmo jeito que já recebe o `syncFailedCallback`. Ele só pergunta à política quanto esperar e agenda a próxima tentativa.
+
+**Por quê:** a regra de quando tentar de novo muda por motivos diferentes do resto do controller: pode ser outro intervalo, outro teto ou espera fixa. Com a regra fixa dentro do `HomeController`, cada mudança mexeria no controller e nos testes dele. Como Strategy, uma regra nova é só outra classe que implementa `RetryPolicy`, passada ao controller sem alterá-lo. Nos testes, uma política fake com intervalo zero faz a nova tentativa acontecer na hora, sem esperar de verdade.
+
+**Teste de regressão:** [`test/sync_retry_test.dart`](test/sync_retry_test.dart), escrito na US03 antes da refatoração, passou antes e continua passando sem nenhuma alteração. [`test/retry_policy_test.dart`](test/retry_policy_test.dart) cobre a política exponencial e o controller usando uma política recebida.
+
+---
+
 ## Instalação
 
 > **Rodando no Linux?** Veja [RUNNING_LINUX.md](RUNNING_LINUX.md) para configuração do Flutter/Android SDK via `mise`, uma correção de case-sensitivity, e como contornar um bug de foco de teclado entre o Android Emulator e o Hyprland usando `scrcpy`.
