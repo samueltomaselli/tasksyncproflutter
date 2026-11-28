@@ -9,6 +9,7 @@ import 'package:to_do_app/data/network/firebase/firebase_services.dart';
 import 'package:to_do_app/data/shared%20pref/shared_pref.dart';
 import 'package:to_do_app/utils/utils.dart';
 import 'package:to_do_app/view%20model/DbHelper/db_helper.dart';
+import 'package:to_do_app/view%20model/services/retry_policy.dart';
 import 'package:to_do_app/view/new%20task/new_task.dart';
 import '../../model/task_model.dart';
 import '../../res/routes/routes.dart';
@@ -31,9 +32,9 @@ class HomeController extends GetxController {
   final void Function(int failed) onSyncFailed;
   // How long logout waits for pending uploads before giving up.
   final Duration logoutSyncTimeout;
-  // How long to wait before the next sync round when tasks are still pending,
-  // given how many rounds in a row left tasks behind (0 for the first).
-  final Duration Function(int attempt) retryDelay;
+  // Decides how long to wait before the next sync round when tasks are still
+  // pending (Strategy: pass another RetryPolicy to change the rule).
+  final RetryPolicy retryPolicy;
   bool _syncingOnReconnect = false;
   // Failed count of the last warning, so the same warning is not repeated.
   int _lastReportedFailed = 0;
@@ -51,10 +52,16 @@ class HomeController extends GetxController {
     DbHelper? dbHelper,
     void Function(int failed)? syncFailedCallback,
     this.logoutSyncTimeout = const Duration(seconds: 10),
+    RetryPolicy? retryPolicy,
+    // Shortcut for a rule written as a function; ignored if [retryPolicy]
+    // is given.
     Duration Function(int attempt)? retryDelay,
   })  : db = dbHelper ?? DbHelper(),
         onSyncFailed = syncFailedCallback ?? Utils.showSyncFailed,
-        retryDelay = retryDelay ?? defaultRetryDelay {
+        retryPolicy = retryPolicy ??
+            (retryDelay != null
+                ? FunctionRetryPolicy(retryDelay)
+                : const ExponentialBackoffRetryPolicy()) {
     // if name not loaded
     if (userData['NAME'] == null) {
       getUserData();
@@ -179,14 +186,9 @@ class HomeController extends GetxController {
     }
   }
 
-  /// 5 s after the first round that leaves tasks pending, doubling after
-  /// each such round, up to 5 minutes.
-  static Duration defaultRetryDelay(int attempt) {
-    const first = Duration(seconds: 5);
-    const ceiling = Duration(minutes: 5);
-    final wait = first * (1 << attempt.clamp(0, 10));
-    return wait > ceiling ? ceiling : wait;
-  }
+  /// The wait used when no RetryPolicy is given.
+  static Duration defaultRetryDelay(int attempt) =>
+      const ExponentialBackoffRetryPolicy().nextDelay(attempt);
 
   bool get hasScheduledRetry => _retryTimer?.isActive ?? false;
 
@@ -198,7 +200,7 @@ class HomeController extends GetxController {
       _retryAttempt = 0;
       return;
     }
-    _retryTimer = Timer(retryDelay(_retryAttempt++), () {
+    _retryTimer = Timer(retryPolicy.nextDelay(_retryAttempt++), () {
       _retryTimer = null;
       if (!_retriesStopped) _syncAndReport();
     });
