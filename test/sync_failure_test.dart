@@ -373,6 +373,51 @@ void main() {
       expect(failed, [1]);
       expect(controller.pendingCount.value, 1);
     });
+
+    test('counts a task once when the home screen creates the controller twice',
+        () async {
+      await _insertPending('good');
+      final synced = <int>[];
+      HomeController build() => HomeController(
+            dbHelper: _dbHelperFailingFor({}),
+            syncSucceededCallback: synced.add,
+          );
+      final controller = Get.put(build());
+      Get.put(build());
+      await controller.getTaskData();
+
+      connectivity.changes.add([ConnectivityResult.wifi]);
+      await _waitFor(() => synced.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(synced, [1]);
+    });
+
+    test('does not count a task another sync already sent', () async {
+      await _insertPending('shared');
+      final server = Completer<void>();
+      final uploads = <String>[];
+      final synced = <int>[];
+      final controller = Get.put(HomeController(
+        dbHelper: DbHelper(updateRemoteTask: (task) {
+          uploads.add(task.key!);
+          return server.future;
+        }),
+        syncSucceededCallback: synced.add,
+      ));
+      await controller.getTaskData();
+
+      final logout = controller.syncBeforeLogout();
+      connectivity.changes.add([ConnectivityResult.wifi]);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      server.complete();
+      await logout;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(uploads, ['shared']);
+      expect(synced, isEmpty);
+      expect(controller.pendingCount.value, 0);
+    });
   });
 
   group('Utils.showSyncSucceeded', () {
