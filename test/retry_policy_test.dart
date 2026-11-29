@@ -169,13 +169,14 @@ void main() {
         syncFailedCallback: (_) {},
         retryPolicy: policy,
       ));
+      // Opening the home with a pending task asks the policy for the first
+      // wait; no connectivity event is needed, like a Wi-Fi without internet.
       await controller.getTaskData();
-
-      connectivity.changes.add([ConnectivityResult.wifi]);
       await _waitFor(() => controller.pendingCount.value == 0);
 
       expect(attempts, hasLength(4));
-      expect(policy.asked, [0, 1, 2]);
+      // Once when the home opened, then after each of the 3 failed rounds.
+      expect(policy.asked, [0, 1, 2, 3]);
       expect(controller.hasScheduledRetry, isFalse);
     });
 
