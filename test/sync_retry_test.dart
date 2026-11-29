@@ -58,6 +58,8 @@ Future<void> _insertPending(String key) async {
 
 const _uploadTimeout = Duration(milliseconds: 50);
 const _retryDelay = Duration(milliseconds: 50);
+// Longer than a whole failed round, so a test can act between two rounds.
+const _slowRetryDelay = Duration(milliseconds: 400);
 
 /// A DbHelper that counts every upload attempt in [attempts]. While
 /// [failing] returns true, an upload takes longer than [_uploadTimeout] and
@@ -180,19 +182,22 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => true),
       syncFailedCallback: (_) {},
-      retryDelay: (_) => _retryDelay,
+      retryDelay: (_) => _slowRetryDelay,
     ));
     await controller.getTaskData();
 
     connectivity.changes.add([ConnectivityResult.wifi]);
-    await _waitFor(() => controller.hasScheduledRetry);
+    // Wait for the first round to end; the next retry is still far away.
+    await _waitFor(() => attempts.isNotEmpty);
+    await Future<void>.delayed(_uploadTimeout * 3);
+    expect(controller.hasScheduledRetry, isTrue);
     await controller.logout();
     final attemptsAtLogout = attempts.length;
 
     // Something pending again (e.g. another account on the same device)
     // must not be picked up by a retry left over from the old session.
     await _insertPending('next-session');
-    await Future<void>.delayed(_retryDelay * 4);
+    await Future<void>.delayed(_slowRetryDelay * 2);
 
     expect(controller.hasScheduledRetry, isFalse);
     expect(attempts, hasLength(attemptsAtLogout));
@@ -204,15 +209,18 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => true),
       syncFailedCallback: (_) {},
-      retryDelay: (_) => _retryDelay,
+      retryDelay: (_) => _slowRetryDelay,
     ));
     await controller.getTaskData();
 
     connectivity.changes.add([ConnectivityResult.wifi]);
-    await _waitFor(() => controller.hasScheduledRetry);
+    // Wait for the first round to end; the next retry is still far away.
+    await _waitFor(() => attempts.isNotEmpty);
+    await Future<void>.delayed(_uploadTimeout * 3);
+    expect(controller.hasScheduledRetry, isTrue);
     await Get.delete<HomeController>();
     final attemptsAtClose = attempts.length;
-    await Future<void>.delayed(_retryDelay * 4);
+    await Future<void>.delayed(_slowRetryDelay * 2);
 
     expect(controller.hasScheduledRetry, isFalse);
     expect(attempts, hasLength(attemptsAtClose));
@@ -234,6 +242,68 @@ void main() {
     await Get.delete<HomeController>();
 
     expect(reported, [1]);
+  });
+
+  test(
+      'retries a task whose first upload timed out while saving it '
+      'from the form, without a connectivity event', () async {
+    final attempts = <String>[];
+    final db = DbHelper(
+      uploadTimeout: _uploadTimeout,
+      // Wi-Fi is on the whole time, so no connectivity event is sent.
+      checkConnectivity: () async => [ConnectivityResult.wifi],
+      updateRemoteTask: (task) async {
+        attempts.add(task.key!);
+        if (attempts.length == 1) {
+          await Future<void>.delayed(_uploadTimeout * 2);
+          throw Exception('no internet');
+        }
+      },
+    );
+    // The home screen opens with an empty queue.
+    final controller = Get.put(HomeController(
+      dbHelper: db,
+      syncFailedCallback: (_) {},
+      retryDelay: (_) => _retryDelay,
+    ));
+    await controller.getTaskData();
+    // Let the round started on open finish, so the user saves later.
+    await Future<void>.delayed(_retryDelay * 4);
+    expect(controller.hasScheduledRetry, isFalse);
+
+    // Same steps as AddTaskController.saveTask for a new task.
+    await db.insert(_task('from-form'));
+    await controller.getTaskData();
+
+    await _waitFor(() => controller.pendingCount.value == 0);
+    expect(attempts, ['from-form', 'from-form']);
+  });
+
+  test('retries reach the server while the first upload never answers',
+      () async {
+    await _insertPending('stuck');
+    final attempts = <String>[];
+    final controller = Get.put(HomeController(
+      dbHelper: DbHelper(
+        uploadTimeout: _uploadTimeout,
+        updateRemoteTask: (task) {
+          attempts.add(task.key!);
+          // The first write stays open forever, the next one works.
+          return attempts.length == 1
+              ? Completer<void>().future
+              : Future<void>.value();
+        },
+      ),
+      syncFailedCallback: (_) {},
+      retryDelay: (_) => _retryDelay,
+    ));
+    await controller.getTaskData();
+
+    connectivity.changes.add([ConnectivityResult.wifi]);
+    await _waitFor(() => controller.pendingCount.value == 0);
+
+    expect(attempts, ['stuck', 'stuck']);
+    expect(await controller.db.getPendingUploads(), isEmpty);
   });
 
   test('the default wait grows after each failed round, up to a ceiling', () {
