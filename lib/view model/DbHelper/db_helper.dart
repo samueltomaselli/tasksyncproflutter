@@ -320,8 +320,13 @@ class DbHelper {
     }
   }
 
+  /// Gives up after [uploadTimeout] and frees the task's lock, so a write
+  /// that never answers does not block the next retry of the same task.
   Future<void> syncPendingUpload(TaskModel model) async {
-    await _withKeyLock(model.key!, () => _syncPendingUpload(model));
+    await _withKeyLock(
+      model.key!,
+      () => _syncPendingUpload(model).timeout(uploadTimeout),
+    );
   }
 
   Future<void> _syncPendingUpload(TaskModel model) async {

@@ -31,9 +31,18 @@ class HomeController extends GetxController {
   final void Function(int failed) onSyncFailed;
   // How long logout waits for pending uploads before giving up.
   final Duration logoutSyncTimeout;
+  // How long to wait before the next sync round when tasks are still pending,
+  // given how many rounds in a row left tasks behind (0 for the first).
+  final Duration Function(int attempt) retryDelay;
   bool _syncingOnReconnect = false;
   // Failed count of the last warning, so the same warning is not repeated.
   int _lastReportedFailed = 0;
+  // Next sync round, scheduled while PendingUploads is not empty. A Wi-Fi
+  // without internet sends no connectivity event, so nothing else retries.
+  Timer? _retryTimer;
+  int _retryAttempt = 0;
+  // Set on logout and onClose so no retry runs for a finished session.
+  bool _retriesStopped = false;
   RxList list = [].obs;
   Connectivity? connectivity;
   final List<StreamSubscription> _subscriptions = [];
@@ -42,8 +51,10 @@ class HomeController extends GetxController {
     DbHelper? dbHelper,
     void Function(int failed)? syncFailedCallback,
     this.logoutSyncTimeout = const Duration(seconds: 10),
+    Duration Function(int attempt)? retryDelay,
   })  : db = dbHelper ?? DbHelper(),
-        onSyncFailed = syncFailedCallback ?? Utils.showSyncFailed {
+        onSyncFailed = syncFailedCallback ?? Utils.showSyncFailed,
+        retryDelay = retryDelay ?? defaultRetryDelay {
     // if name not loaded
     if (userData['NAME'] == null) {
       getUserData();
@@ -113,6 +124,7 @@ class HomeController extends GetxController {
 
   @override
   void onClose() {
+    _stopRetries();
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -161,9 +173,52 @@ class HomeController extends GetxController {
       }
       await getTaskData();
       _reportFailures(failed);
+      _scheduleRetryIfPending();
     } finally {
       _syncingOnReconnect = false;
     }
+  }
+
+  /// 5 s after the first round that leaves tasks pending, doubling after
+  /// each such round, up to 5 minutes.
+  static Duration defaultRetryDelay(int attempt) {
+    const first = Duration(seconds: 5);
+    const ceiling = Duration(minutes: 5);
+    final wait = first * (1 << attempt.clamp(0, 10));
+    return wait > ceiling ? ceiling : wait;
+  }
+
+  bool get hasScheduledRetry => _retryTimer?.isActive ?? false;
+
+  void _scheduleRetryIfPending() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (_retriesStopped) return;
+    if (pendingCount.value == 0) {
+      _retryAttempt = 0;
+      return;
+    }
+    _retryTimer = Timer(retryDelay(_retryAttempt++), () {
+      _retryTimer = null;
+      if (!_retriesStopped) _syncAndReport();
+    });
+  }
+
+  /// Schedules a retry when tasks became pending outside a sync round, e.g.
+  /// a task saved from the form whose upload timed out. Keeps a retry that
+  /// is already scheduled, and leaves the rest to a round in progress.
+  void _ensureRetryScheduled() {
+    // Only the registered controller (onInit ran) owns the retries; others
+    // never get onClose and would leave a timer behind.
+    if (!initialized || _retriesStopped || _syncingOnReconnect) return;
+    if (hasScheduledRetry || pendingCount.value == 0) return;
+    _scheduleRetryIfPending();
+  }
+
+  void _stopRetries() {
+    _retriesStopped = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   void _reportFailures(int failed) {
@@ -177,8 +232,9 @@ class HomeController extends GetxController {
     var failed = 0;
     for (final task in await db.getPendingUploads()) {
       try {
-        // Firebase waits instead of failing on a network without internet.
-        await db.syncPendingUpload(task).timeout(db.uploadTimeout);
+        // Bounded by db.uploadTimeout inside the task's lock: Firebase waits
+        // instead of failing on a network without internet.
+        await db.syncPendingUpload(task);
       } catch (e) {
         failed++;
         debugPrint('Could not upload task ${task.key}: $e');
@@ -213,6 +269,7 @@ class HomeController extends GetxController {
     pendingKeys.assignAll(pending.map((task) => task.key!));
     pendingCount.value = pending.length;
     checkData();
+    _ensureRetryScheduled();
   }
 
   bool isPending(String? key) => key != null && pendingKeys.contains(key);
@@ -271,6 +328,7 @@ class HomeController extends GetxController {
   }
 
   Future<void> logout() async {
+    _stopRetries();
     await FirebaseService.logout();
     await db.clearAllData();
     list.clear();
