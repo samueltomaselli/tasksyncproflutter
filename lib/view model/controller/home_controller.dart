@@ -204,6 +204,17 @@ class HomeController extends GetxController {
     });
   }
 
+  /// Schedules a retry when tasks became pending outside a sync round, e.g.
+  /// a task saved from the form whose upload timed out. Keeps a retry that
+  /// is already scheduled, and leaves the rest to a round in progress.
+  void _ensureRetryScheduled() {
+    // Only the registered controller (onInit ran) owns the retries; others
+    // never get onClose and would leave a timer behind.
+    if (!initialized || _retriesStopped || _syncingOnReconnect) return;
+    if (hasScheduledRetry || pendingCount.value == 0) return;
+    _scheduleRetryIfPending();
+  }
+
   void _stopRetries() {
     _retriesStopped = true;
     _retryTimer?.cancel();
@@ -221,8 +232,9 @@ class HomeController extends GetxController {
     var failed = 0;
     for (final task in await db.getPendingUploads()) {
       try {
-        // Firebase waits instead of failing on a network without internet.
-        await db.syncPendingUpload(task).timeout(db.uploadTimeout);
+        // Bounded by db.uploadTimeout inside the task's lock: Firebase waits
+        // instead of failing on a network without internet.
+        await db.syncPendingUpload(task);
       } catch (e) {
         failed++;
         debugPrint('Could not upload task ${task.key}: $e');
@@ -257,6 +269,7 @@ class HomeController extends GetxController {
     pendingKeys.assignAll(pending.map((task) => task.key!));
     pendingCount.value = pending.length;
     checkData();
+    _ensureRetryScheduled();
   }
 
   bool isPending(String? key) => key != null && pendingKeys.contains(key);
