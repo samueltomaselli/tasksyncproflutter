@@ -131,6 +131,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => attempts.length == 1),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _retryDelay,
     ));
     await controller.getTaskData();
@@ -148,6 +149,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => attempts.length == 1),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _retryDelay,
     ));
     await controller.getTaskData();
@@ -166,6 +168,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => false),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _retryDelay,
     ));
     await controller.getTaskData();
@@ -182,6 +185,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => true),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _slowRetryDelay,
     ));
     await controller.getTaskData();
@@ -209,6 +213,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: _dbHelper(attempts, () => true),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _slowRetryDelay,
     ));
     await controller.getTaskData();
@@ -264,6 +269,7 @@ void main() {
     final controller = Get.put(HomeController(
       dbHelper: db,
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _retryDelay,
     ));
     await controller.getTaskData();
@@ -295,6 +301,7 @@ void main() {
         },
       ),
       syncFailedCallback: (_) {},
+      syncSucceededCallback: (_) {},
       retryDelay: (_) => _retryDelay,
     ));
     await controller.getTaskData();

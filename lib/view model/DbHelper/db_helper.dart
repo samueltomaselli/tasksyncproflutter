@@ -320,32 +320,35 @@ class DbHelper {
     }
   }
 
+  /// Uploads a pending task and returns whether this call moved it out of
+  /// PendingUploads. Another round may already have sent it.
+  ///
   /// Gives up after [uploadTimeout] and frees the task's lock, so a write
   /// that never answers does not block the next retry of the same task.
-  Future<void> syncPendingUpload(TaskModel model) async {
-    await _withKeyLock(
-      model.key!,
-      () => _syncPendingUpload(model).timeout(uploadTimeout),
-    );
-  }
+  Future<bool> syncPendingUpload(TaskModel model) => _withKeyLock(
+        model.key!,
+        () => _syncPendingUpload(model).timeout(uploadTimeout),
+      );
 
-  Future<void> _syncPendingUpload(TaskModel model) async {
-    final dbClient = await db;
-    final key = model.key!;
-    await _updateRemoteTask(model);
-
-    final pendingRows = await dbClient!.query(
+  Future<bool> _isPendingAsIs(Database dbClient, TaskModel model) async {
+    final pendingRows = await dbClient.query(
       'PendingUploads',
       where: 'key = ?',
-      whereArgs: [key],
+      whereArgs: [model.key],
     );
     // Compare through TaskModel: the table has a stray `TEXT` column (from the
     // `status,TEXT` typo in onCreate), so the raw row never equals model.toMap().
-    if (pendingRows.isEmpty ||
-        !mapEquals(
-            TaskModel.fromMap(pendingRows.single).toMap(), model.toMap())) {
-      return;
-    }
+    return pendingRows.isNotEmpty &&
+        mapEquals(TaskModel.fromMap(pendingRows.single).toMap(), model.toMap());
+  }
+
+  Future<bool> _syncPendingUpload(TaskModel model) async {
+    final dbClient = await db;
+    final key = model.key!;
+    if (!await _isPendingAsIs(dbClient!, model)) return false;
+    await _updateRemoteTask(model);
+    // Edited again while uploading: the newer version stays pending.
+    if (!await _isPendingAsIs(dbClient, model)) return false;
 
     final taskRows = await dbClient.query(
       'Tasks',
@@ -371,6 +374,7 @@ class DbHelper {
       where: 'key = ?',
       whereArgs: [key],
     );
+    return true;
   }
 
   Future<void> syncPendingDelete(TaskModel model) async {

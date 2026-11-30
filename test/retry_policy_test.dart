@@ -167,6 +167,7 @@ void main() {
           if (attempts.length <= 3) throw Exception('no internet');
         }),
         syncFailedCallback: (_) {},
+        syncSucceededCallback: (_) {},
         retryPolicy: policy,
       ));
       // Opening the home with a pending task asks the policy for the first
@@ -181,7 +182,8 @@ void main() {
     });
 
     test('uses the exponential backoff when no policy is given', () async {
-      final controller = HomeController(syncFailedCallback: (_) {});
+      final controller = HomeController(
+          syncFailedCallback: (_) {}, syncSucceededCallback: (_) {});
       // The constructor opens the database; let it finish before tearDown
       // deletes the folder.
       await controller.getTaskData();
