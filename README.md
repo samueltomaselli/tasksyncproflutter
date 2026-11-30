@@ -175,6 +175,117 @@ Cada integrante entrega seu diário de bordo individual (modelo "Diário de Bord
 
 ## Sprint 3 — Análise, Projeto e Desenvolvimento Ágil (Equipe 6)
 
+> Esta seção documenta o Sprint 3 (N3), a entrega final. O foco foi resolver o novo pedido do cliente sobre os avisos de sincronização, sem quebrar o que foi entregue na N1 e na N2, e aplicar um padrão de projeto em um problema real do repositório.
+
+### Papéis
+
+Pela regra da N3, quem ainda não tinha sido PO ou SM assumiu agora.
+
+| Sprint | Product Owner | Scrum Master | Devs |
+|---|---|---|---|
+| Sprint 1 (N1) | Samuel Henrique Tomaselli | Hallan Rauber Sbardelatti | Davi, Gustavo e Otavio |
+| Sprint 2 (N2) | Davi Scheuer | Samuel Henrique Tomaselli | Gustavo, Hallan e Otavio |
+| **Sprint 3 (N3)** | **Gustavo Nascimento Caballero** | **Otavio Augusto dos Santos** | **Davi Scheuer, Hallan Rauber Sbardelatti e Samuel Henrique Tomaselli** |
+
+No Sprint 3, o PO escreveu a User Story, o plano do release e o backlog, criou os cards no Trello e montou a documentação e a entrega. O SM conduziu o Planning Poker, revisou todos os PRs e cuidou do CI. Os Devs implementaram os itens do backlog.
+
+### Contexto (pedido do cliente)
+
+> "Quando a internet volta, o app me avisa a mesma coisa várias vezes, e às vezes eu fico sem saber se uma tarefa foi mesmo enviada ou se ainda está parada." — relato da professora para o TaskSync Pro.
+
+Investigando o código, a equipe encontrou três causas:
+
+1. **Aviso repetido:** cada rodada de sincronização que falhava chamava `onSyncFailed` de novo, mesmo com as mesmas tarefas paradas. Além disso, a tela inicial cria o `HomeController` várias vezes com `Get.put`, e cada instância registrava seus próprios listeners de conectividade, multiplicando o aviso.
+2. **Sem estado por tarefa:** o banner da N2 mostrava só quantas tarefas faltavam enviar. O `getDataWithPending()` junta `Tasks` e `PendingUploads` e perdia a informação de qual tarefa estava pendente.
+3. **Tarefa parada sem prazo:** quando o envio estourava o tempo limite (5 s), a tarefa ficava em `PendingUploads` e o app só tentava de novo quando a conexão mudava ou o app era reaberto. Em um Wi-Fi sem internet, isso podia nunca acontecer.
+
+### User Story
+
+**Como** usuário do TaskSync Pro, **quero** ver em cada tarefa se ela já foi enviada ou ainda está aguardando envio, e receber um único aviso claro quando a conexão voltar, **para** saber o que já está salvo na nuvem e o que ainda está parado.
+
+**Verificação INVEST**
+
+| Critério | Como a história atende |
+|---|---|
+| Independente | Não depende de outras histórias do backlog, só do mecanismo de fila da N2, que já estava na `main`. |
+| Negociável | O formato da marca no card (ícone de nuvem com o texto "Aguardando envio") e das mensagens foi decidido pela equipe junto com o PO. |
+| Valiosa | Resolve as duas metades da queixa: o aviso repetido e a dúvida sobre o estado da tarefa. |
+| Estimável | As causas foram localizadas no `HomeController` e no `DbHelper` antes da estimativa. |
+| Pequena | Dividida em quatro itens de 2 a 5 pontos, cada um em um PR. |
+| Testável | Cada critério abaixo tem teste automatizado. |
+
+**Critérios de aceite**
+
+- **Dado** que existe uma tarefa que ainda não chegou ao servidor, **quando** o usuário olha a lista, **então** o card dessa tarefa mostra o ícone de nuvem "Aguardando envio". *(US01)*
+- **Dado** que a tarefa já foi enviada, **quando** o usuário olha a lista, **então** o card não mostra a marca de pendente. *(US01)*
+- **Dado** que o envio termina com o usuário na tela, **quando** a sincronização acaba, **então** a marca some sem precisar reabrir o app. *(US01)*
+- **Dado** que há uma tarefa parada que falha no envio, **quando** a conexão volta duas vezes seguidas, **então** o usuário vê uma única mensagem "Not synced". *(US02)*
+- **Dado** que o aviso já apareceu, **quando** mais uma tarefa passa a falhar, **então** aparece um novo aviso com a quantidade atualizada. *(US02)*
+- **Dado** que o primeiro envio depois de reconectar estourou o tempo limite, **quando** passa o tempo de espera, **então** o app tenta enviar de novo sozinho, sem reabrir o app nem trocar de rede. *(US03)*
+- **Dado** que a fila de envio está vazia, **quando** a rodada termina, **então** nenhuma nova tentativa fica agendada. *(US03)*
+- **Dado** que havia tarefas pendentes, **quando** elas são enviadas, **então** o usuário vê uma mensagem com a quantidade enviada (ex.: "2 tasks synced to the cloud."). *(US04)*
+- **Dado** que não havia nada pendente, **quando** a conexão volta, **então** nenhuma mensagem aparece. *(US04)*
+
+### Plano do release
+
+**Objetivo do release:** o usuário sabe, a qualquer momento, quais tarefas já foram enviadas e quais estão paradas, e recebe um único aviso quando a conexão volta.
+
+**MVP**
+
+| Item | Descrição | MoSCoW | Justificativa |
+|---|---|---|---|
+| US01 | Mostrar no card se a tarefa está aguardando envio | Must have | Resolve a 2ª metade do pedido ("fico sem saber se foi enviada"). O banner da N2 só mostrava a contagem. |
+| US02 | Mostrar um único aviso quando a conexão volta, mesmo com a rede oscilando | Must have | É a 1ª metade do pedido ("avisa a mesma coisa várias vezes") e estava nas pendências da N2. |
+| US03 | Tentar enviar de novo sozinho quando o envio estoura o tempo limite | Must have | Sem isso a tarefa fica parada sem o usuário saber por quê, que é exatamente a queixa do cliente. Também era pendência da N2. |
+| REUSO01 | Aplicar o padrão Strategy na política de nova tentativa | Must have | Exigência da N3. Aplicado no código criado na US03, que é onde a regra muda por motivos próprios. |
+| US04 | Avisar quando as tarefas pendentes são enviadas | Should have | Fecha o ciclo da informação (antes o app só avisava quando falhava), mas o pedido já fica resolvido sem ele. Entrou porque coube no Sprint. |
+
+**Fica para depois (Won't have neste release)**
+
+| Item | Descrição | Por que fica para depois |
+|---|---|---|
+| PEND02 | A busca da tela inicial não filtra a lista | Pendência da N2, fora do pedido do cliente. |
+| PEND03 | O botão Voltar do Android na tela de tarefas volta para a splash e trava | Pendência da N2, fora do pedido do cliente. |
+| PEND04 | Cadastro com e-mail com ponto antes do @ quebra (vira caminho no Realtime Database) | Pendência da N2. Exige migrar a chave das contas já cadastradas no Firebase, o que não cabia no Sprint. |
+| PEND05 | `TaskModel.fromFirebase` lança erro se um nó do Firebase vier vazio | Pendência da N2, risco baixo e fora do pedido do cliente. |
+| BUG03 | Tarefa excluída durante um envio lento pode voltar (ver [Resultado](#resultado-do-sprint-3)) | Encontrado na revisão do PR #22, já no fim do Sprint. |
+
+### Sprint Goal
+
+> O usuário sempre sabe se a tarefa foi enviada e só recebe um aviso quando a conexão volta.
+
+### Backlog do Sprint 3
+
+Os pontos vieram da rodada de Planning Poker conduzida pelo Scrum Master (print abaixo).
+
+| Item | Descrição | Tipo | Planning Poker | MoSCoW | Responsável | Status |
+|---|---|---|---|---|---|---|
+| US01 | Card da tarefa mostra se ela está aguardando envio | Funcionalidade | 5 | Must have | Davi | ✅ Concluído (PR #20) |
+| US02 | Um único aviso quando a conexão volta | Correção | 5 | Must have | Samuel | ✅ Concluído (PR #18) |
+| US03 | Nova tentativa automática depois do timeout | Correção | 5 | Must have | Hallan | ✅ Concluído (PR #21) |
+| US04 | Aviso de tarefas enviadas com sucesso | Funcionalidade | 2 | Should have | Samuel | ✅ Concluído (PR #19) |
+| REUSO01 | Padrão Strategy na política de nova tentativa | Refatoração | 3 | Must have | Hallan | ✅ Concluído (PR #22) |
+| | **Total** | | **20** | | | |
+
+Tarefas de entrega do Sprint (sem estimativa, divididas entre PO e SM): revisão dos PRs e CI (Otavio), README, vídeo e zip (Gustavo).
+
+**Votação do Planning Poker**
+
+![Votação do Planning Poker do Sprint 3](docs/sprint3/planning-poker.png)
+
+À esquerda, a votação da US01 (cinco votos 5); à direita, a do REUSO01 (cinco votos 3). A coluna "Issues" de cada tela mostra o valor final de cada item (5 itens, 20 pontos).
+
+### Definition of Done (DoD)
+
+Uma história ou tarefa só está pronta quando:
+
+- tem teste automatizado escrito antes da mudança, que falha antes e passa depois (na refatoração, teste de regressão que passa antes e depois)
+- foi feita em uma branch e entrou por Pull Request, nada direto na `main`
+- foi revisada por outra pessoa da equipe, com o comentário registrado no PR
+- o CI (`dart format`, `flutter analyze` e `flutter test`) está verde
+- os testes da N1 e da N2 continuam passando
+- está mergeada na `main`
+
 ### Padrão de projeto aplicado: Strategy (REUSO01)
 
 **Onde:** na regra que decide quanto tempo esperar antes de tentar enviar de novo as tarefas que ficaram em `PendingUploads` (criada na US03).
@@ -185,6 +296,45 @@ Cada integrante entrega seu diário de bordo individual (modelo "Diário de Bord
 **Por quê:** a regra de quando tentar de novo muda por motivos diferentes do resto do controller: pode ser outro intervalo, outro teto ou espera fixa. Com a regra fixa dentro do `HomeController`, cada mudança mexeria no controller e nos testes dele. Como Strategy, uma regra nova é só outra classe que implementa `RetryPolicy`, passada ao controller sem alterá-lo. Nos testes, uma política fake com intervalo zero faz a nova tentativa acontecer na hora, sem esperar de verdade.
 
 **Teste de regressão:** [`test/sync_retry_test.dart`](test/sync_retry_test.dart), escrito na US03 antes da refatoração, passou antes e continua passando sem nenhuma alteração. [`test/retry_policy_test.dart`](test/retry_policy_test.dart) cobre a política exponencial e o controller usando uma política recebida.
+
+### Testes de cada item
+
+Todos os itens seguiram o ciclo do TDD: o commit `test:` com o teste falhando vem antes do commit da correção.
+
+| Item | Arquivo de teste | O que o teste prova |
+|---|---|---|
+| US01 | [`test/pending_task_card_test.dart`](test/pending_task_card_test.dart) | Só as tarefas em `PendingUploads` ganham a marca, a marca some quando o envio termina na tela e continua quando o envio falha ou a tarefa é editada offline (9 testes). |
+| US02 | [`test/sync_failure_test.dart`](test/sync_failure_test.dart), grupo `repeated reconnections` | Duas reconexões seguidas e dois `Get.put` geram uma mensagem só. Antes da correção o teste falhava com `Expected: [1] Actual: [1, 1]`. |
+| US03 | [`test/sync_retry_test.dart`](test/sync_retry_test.dart) | A tarefa sai da fila sem novo evento de conexão, inclusive quando o timeout acontece ao salvar pelo formulário e quando a escrita remota nunca responde. |
+| US04 | [`test/sync_failure_test.dart`](test/sync_failure_test.dart), grupo `pending tasks sent after connectivity returns` | A mensagem traz a quantidade enviada, não aparece sem pendências e não conta duas vezes a mesma tarefa. |
+| REUSO01 | [`test/retry_policy_test.dart`](test/retry_policy_test.dart) e [`test/sync_retry_test.dart`](test/sync_retry_test.dart) | Teste de regressão idêntico antes e depois da refatoração. |
+
+**Resultado do `flutter test` (107 testes passando)**
+
+![Resultado do flutter test com 107 testes passando](docs/sprint3/flutter-test.png)
+
+### Pull Requests do Sprint 3
+
+Todos foram revisados e aprovados pelo Scrum Master no próprio PR e entraram com o CI verde. Nos PRs #18, #19 e #21 a revisão encontrou bugs que foram corrigidos, com teste, antes da aprovação.
+
+- [PR #18](https://github.com/samueltomaselli/tasksyncproflutter/pull/18) — Um único aviso quando a conexão volta (US02)
+- [PR #19](https://github.com/samueltomaselli/tasksyncproflutter/pull/19) — Aviso de tarefas enviadas com sucesso (US04)
+- [PR #20](https://github.com/samueltomaselli/tasksyncproflutter/pull/20) — Card da tarefa mostra se ela está aguardando envio (US01)
+- [PR #21](https://github.com/samueltomaselli/tasksyncproflutter/pull/21) — Nova tentativa automática depois do timeout (US03)
+- [PR #22](https://github.com/samueltomaselli/tasksyncproflutter/pull/22) — Padrão Strategy na política de nova tentativa (REUSO01)
+
+### Resultado do Sprint 3
+
+**Sprint Goal atingido.** Os cinco itens do backlog (20 pontos) foram entregues e estão na `main` com o CI verde: o card mostra quais tarefas aguardam envio, o aviso aparece uma vez só quando a conexão volta, o app tenta enviar de novo sozinho depois de um timeout e avisa quando as tarefas pendentes foram enviadas. A suíte passou de 80 testes (fim da N2) para 107, e os testes da N1 e da N2 continuam passando.
+
+**O que ficou de fora e por quê**
+
+- **PEND02 a PEND05** (busca, botão Voltar, e-mail com ponto e nó vazio no Firebase): eram pendências da N2 fora do pedido do cliente. A equipe priorizou as quatro histórias do pedido e o item de reuso, que eram o MVP.
+- **BUG03 — tarefa excluída durante um envio lento pode voltar.** Na revisão do PR #22, o Scrum Master apontou que, ao soltar o lock da tarefa no timeout (correção da US03), a escrita antiga no Firebase continua rodando. Se o usuário exclui a tarefa nesse meio-tempo e a escrita antiga termina depois, a tarefa volta a existir no Firebase e o listener da tela inicial a traz de volta para a lista. A equipe reproduziu o caso em um teste local usando SQLite e um Firebase simulado, nos dois cenários (tarefa nova que só estava na fila e tarefa já enviada que foi editada). O bug só acontece com uma escrita que demora mais de 5 s e uma exclusão dentro dessa janela. Fica como o primeiro item do próximo Sprint.
+
+### Vídeo de demonstração
+
+[Vídeo do Sprint 3: a história do cliente funcionando no emulador, a N1 e a N2 continuando, o padrão Strategy e o `flutter test`](LINK_DO_VIDEO)
 
 ---
 
