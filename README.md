@@ -263,7 +263,7 @@ Os pontos vieram da rodada de Planning Poker conduzida pelo Scrum Master (print 
 | US01 | Card da tarefa mostra se ela está aguardando envio | Funcionalidade | 5 | Must have | Davi | ✅ Concluído (PR #20) |
 | US02 | Um único aviso quando a conexão volta | Correção | 5 | Must have | Samuel | ✅ Concluído (PR #18) |
 | US03 | Nova tentativa automática depois do timeout | Correção | 5 | Must have | Hallan | ✅ Concluído (PR #21) |
-| US04 | Aviso de tarefas enviadas com sucesso | Funcionalidade | 2 | Should have | Samuel | ⚠️ Parcial (PR #19 e correção `fix/us04-missing-from-main`; ver [Resultado](#resultado-do-sprint-3)) |
+| US04 | Aviso de tarefas enviadas com sucesso | Funcionalidade | 2 | Should have | Samuel | ⚠️ Parcial (PR #19 e correção no PR #23; ver [Resultado](#resultado-do-sprint-3)) |
 | REUSO01 | Padrão Strategy na política de nova tentativa | Refatoração | 3 | Must have | Hallan | ✅ Concluído (PR #22) |
 | | **Total** | | **20** | | | |
 
@@ -318,7 +318,7 @@ Todos os itens seguiram o ciclo do TDD: o commit `test:` com o teste falhando ve
 Todos foram revisados e aprovados pelo Scrum Master no próprio PR e entraram com o CI verde. Nos PRs #18, #19 e #21 a revisão encontrou bugs que foram corrigidos, com teste, antes da aprovação.
 
 - [PR #18](https://github.com/samueltomaselli/tasksyncproflutter/pull/18) — Um único aviso quando a conexão volta (US02)
-- [PR #19](https://github.com/samueltomaselli/tasksyncproflutter/pull/19) — Aviso de tarefas enviadas com sucesso (US04). Mergeado na branch do #18, não na `main`; trazido para a `main` pelo PR de correção `fix/us04-missing-from-main`
+- [PR #19](https://github.com/samueltomaselli/tasksyncproflutter/pull/19) — Aviso de tarefas enviadas com sucesso (US04). Mergeado na branch do #18, não na `main`; trazido para a `main` pelo [PR #23](https://github.com/samueltomaselli/tasksyncproflutter/pull/23)
 - [PR #20](https://github.com/samueltomaselli/tasksyncproflutter/pull/20) — Card da tarefa mostra se ela está aguardando envio (US01)
 - [PR #21](https://github.com/samueltomaselli/tasksyncproflutter/pull/21) — Nova tentativa automática depois do timeout (US03)
 - [PR #22](https://github.com/samueltomaselli/tasksyncproflutter/pull/22) — Padrão Strategy na política de nova tentativa (REUSO01)
@@ -330,7 +330,7 @@ Todos foram revisados e aprovados pelo Scrum Master no próprio PR e entraram co
 **O que ficou de fora e por quê**
 
 - **US04 parcial — a mensagem de tarefas enviadas não aparece no aparelho.** Dois motivos:
-  1. Os PRs #18 e #19 estavam empilhados (o #19 tinha como base a branch do #18). O #18 foi mergeado na `main` segundos antes do #19, e o #19 acabou mergeado na branch do #18, não na `main`. A equipe percebeu isso ao gravar o vídeo e trouxe o código para a `main` no PR de correção `fix/us04-missing-from-main`, resolvendo os conflitos com a US03 e o REUSO01.
+  1. Os PRs #18 e #19 estavam empilhados (o #19 tinha como base a branch do #18). O #18 foi mergeado na `main` segundos antes do #19, e o #19 acabou mergeado na branch do #18, não na `main`. A equipe percebeu isso ao gravar o vídeo e trouxe o código para a `main` no [PR #23](https://github.com/samueltomaselli/tasksyncproflutter/pull/23), resolvendo os conflitos com a US03 e o REUSO01.
   2. Mesmo com o código na `main`, a mensagem raramente aparece com o Firebase de verdade. Quando um envio estoura os 5 s, a rodada desiste, mas o Firebase guarda a escrita e a conclui sozinho quando a internet volta. A tarefa sai da fila por esse caminho, e a rodada seguinte, que é quem mostraria "N tasks synced to the cloud.", não encontra mais nada para contar. Os testes da US04 passam porque usam um Firebase simulado que não guarda a escrita. O usuário continua sabendo que a tarefa foi enviada pela nuvem que some do card (US01) e pelo banner que desaparece. Corrigir isso exige contar também os envios concluídos depois do timeout, o que fica para o próximo Sprint junto com o BUG03, que tem a mesma causa.
 
 - **PEND02 a PEND05** (busca, botão Voltar, e-mail com ponto e nó vazio no Firebase): eram pendências da N2 fora do pedido do cliente. A equipe priorizou as quatro histórias do pedido e o item de reuso, que eram o MVP.
