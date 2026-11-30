@@ -238,7 +238,7 @@ Investigando o código, a equipe encontrou três causas:
 | US02 | Mostrar um único aviso quando a conexão volta, mesmo com a rede oscilando | Must have | É a 1ª metade do pedido ("avisa a mesma coisa várias vezes") e estava nas pendências da N2. |
 | US03 | Tentar enviar de novo sozinho quando o envio estoura o tempo limite | Must have | Sem isso a tarefa fica parada sem o usuário saber por quê, que é exatamente a queixa do cliente. Também era pendência da N2. |
 | REUSO01 | Aplicar o padrão Strategy na política de nova tentativa | Must have | Exigência da N3. Aplicado no código criado na US03, que é onde a regra muda por motivos próprios. |
-| US04 | Avisar quando as tarefas pendentes são enviadas | Should have | Fecha o ciclo da informação (antes o app só avisava quando falhava), mas o pedido já fica resolvido sem ele. Entrou porque coube no Sprint. |
+| US04 | Avisar quando as tarefas pendentes são enviadas | Should have | Fecha o ciclo da informação (antes o app só avisava quando falhava), mas o pedido já fica resolvido sem ele. Entrou no Sprint, mas ficou parcial (ver Resultado). |
 
 **Fica para depois (Won't have neste release)**
 
@@ -263,7 +263,7 @@ Os pontos vieram da rodada de Planning Poker conduzida pelo Scrum Master (print 
 | US01 | Card da tarefa mostra se ela está aguardando envio | Funcionalidade | 5 | Must have | Davi | ✅ Concluído (PR #20) |
 | US02 | Um único aviso quando a conexão volta | Correção | 5 | Must have | Samuel | ✅ Concluído (PR #18) |
 | US03 | Nova tentativa automática depois do timeout | Correção | 5 | Must have | Hallan | ✅ Concluído (PR #21) |
-| US04 | Aviso de tarefas enviadas com sucesso | Funcionalidade | 2 | Should have | Samuel | ✅ Concluído (PR #19) |
+| US04 | Aviso de tarefas enviadas com sucesso | Funcionalidade | 2 | Should have | Samuel | ⚠️ Parcial (PR #19 e correção `fix/us04-missing-from-main`; ver [Resultado](#resultado-do-sprint-3)) |
 | REUSO01 | Padrão Strategy na política de nova tentativa | Refatoração | 3 | Must have | Hallan | ✅ Concluído (PR #22) |
 | | **Total** | | **20** | | | |
 
@@ -309,32 +309,38 @@ Todos os itens seguiram o ciclo do TDD: o commit `test:` com o teste falhando ve
 | US04 | [`test/sync_failure_test.dart`](test/sync_failure_test.dart), grupo `pending tasks sent after connectivity returns` | A mensagem traz a quantidade enviada, não aparece sem pendências e não conta duas vezes a mesma tarefa. |
 | REUSO01 | [`test/retry_policy_test.dart`](test/retry_policy_test.dart) e [`test/sync_retry_test.dart`](test/sync_retry_test.dart) | Teste de regressão idêntico antes e depois da refatoração. |
 
-**Resultado do `flutter test` (107 testes passando)**
+**Resultado do `flutter test` (114 testes passando)**
 
-![Resultado do flutter test com 107 testes passando](docs/sprint3/flutter-test.png)
+![Resultado do flutter test com 114 testes passando](docs/sprint3/flutter-test.png)
 
 ### Pull Requests do Sprint 3
 
 Todos foram revisados e aprovados pelo Scrum Master no próprio PR e entraram com o CI verde. Nos PRs #18, #19 e #21 a revisão encontrou bugs que foram corrigidos, com teste, antes da aprovação.
 
 - [PR #18](https://github.com/samueltomaselli/tasksyncproflutter/pull/18) — Um único aviso quando a conexão volta (US02)
-- [PR #19](https://github.com/samueltomaselli/tasksyncproflutter/pull/19) — Aviso de tarefas enviadas com sucesso (US04)
+- [PR #19](https://github.com/samueltomaselli/tasksyncproflutter/pull/19) — Aviso de tarefas enviadas com sucesso (US04). Mergeado na branch do #18, não na `main`; trazido para a `main` pelo PR de correção `fix/us04-missing-from-main`
 - [PR #20](https://github.com/samueltomaselli/tasksyncproflutter/pull/20) — Card da tarefa mostra se ela está aguardando envio (US01)
 - [PR #21](https://github.com/samueltomaselli/tasksyncproflutter/pull/21) — Nova tentativa automática depois do timeout (US03)
 - [PR #22](https://github.com/samueltomaselli/tasksyncproflutter/pull/22) — Padrão Strategy na política de nova tentativa (REUSO01)
 
 ### Resultado do Sprint 3
 
-**Sprint Goal atingido.** Os cinco itens do backlog (20 pontos) foram entregues e estão na `main` com o CI verde: o card mostra quais tarefas aguardam envio, o aviso aparece uma vez só quando a conexão volta, o app tenta enviar de novo sozinho depois de um timeout e avisa quando as tarefas pendentes foram enviadas. A suíte passou de 80 testes (fim da N2) para 107, e os testes da N1 e da N2 continuam passando.
+**Sprint Goal atingido.** Os quatro itens Must have (US01, US02, US03 e REUSO01) estão na `main` com o CI verde e funcionam no aparelho: o card mostra quais tarefas aguardam envio, o aviso aparece uma vez só quando a conexão volta e o app tenta enviar de novo sozinho depois de um timeout. A US04 (Should have) ficou parcial, como explicado abaixo. A suíte passou de 80 testes (fim da N2) para 114, e os testes da N1 e da N2 continuam passando.
 
 **O que ficou de fora e por quê**
+
+- **US04 parcial — a mensagem de tarefas enviadas não aparece no aparelho.** Dois motivos:
+  1. Os PRs #18 e #19 estavam empilhados (o #19 tinha como base a branch do #18). O #18 foi mergeado na `main` segundos antes do #19, e o #19 acabou mergeado na branch do #18, não na `main`. A equipe percebeu isso ao gravar o vídeo e trouxe o código para a `main` no PR de correção `fix/us04-missing-from-main`, resolvendo os conflitos com a US03 e o REUSO01.
+  2. Mesmo com o código na `main`, a mensagem raramente aparece com o Firebase de verdade. Quando um envio estoura os 5 s, a rodada desiste, mas o Firebase guarda a escrita e a conclui sozinho quando a internet volta. A tarefa sai da fila por esse caminho, e a rodada seguinte, que é quem mostraria "N tasks synced to the cloud.", não encontra mais nada para contar. Os testes da US04 passam porque usam um Firebase simulado que não guarda a escrita. O usuário continua sabendo que a tarefa foi enviada pela nuvem que some do card (US01) e pelo banner que desaparece. Corrigir isso exige contar também os envios concluídos depois do timeout, o que fica para o próximo Sprint junto com o BUG03, que tem a mesma causa.
 
 - **PEND02 a PEND05** (busca, botão Voltar, e-mail com ponto e nó vazio no Firebase): eram pendências da N2 fora do pedido do cliente. A equipe priorizou as quatro histórias do pedido e o item de reuso, que eram o MVP.
 - **BUG03 — tarefa excluída durante um envio lento pode voltar.** Na revisão do PR #22, o Scrum Master apontou que, ao soltar o lock da tarefa no timeout (correção da US03), a escrita antiga no Firebase continua rodando. Se o usuário exclui a tarefa nesse meio-tempo e a escrita antiga termina depois, a tarefa volta a existir no Firebase e o listener da tela inicial a traz de volta para a lista. A equipe reproduziu o caso em um teste local usando SQLite e um Firebase simulado, nos dois cenários (tarefa nova que só estava na fila e tarefa já enviada que foi editada). O bug só acontece com uma escrita que demora mais de 5 s e uma exclusão dentro dessa janela. Fica como o primeiro item do próximo Sprint.
 
 ### Vídeo de demonstração
 
-[Vídeo do Sprint 3: a história do cliente funcionando no emulador, a N1 e a N2 continuando, o padrão Strategy e o `flutter test`](LINK_DO_VIDEO)
+[Vídeo do Sprint 3: a história do cliente funcionando no emulador, a N1 e a N2 continuando, o padrão Strategy, o `flutter test` e o que não funciona](LINK_DO_VIDEO)
+
+O vídeo foi gravado com a versão da `main` de 30/11/2026, antes do PR de correção da US04. Por isso o trecho do `flutter test` mostra 107 testes.
 
 ---
 
