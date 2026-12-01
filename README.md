@@ -338,9 +338,9 @@ Todos foram revisados e aprovados pelo Scrum Master no próprio PR e entraram co
 
 ### Vídeo de demonstração
 
-[Vídeo do Sprint 3: a história do cliente funcionando no emulador, a N1 e a N2 continuando, o padrão Strategy, o `flutter test` e o que não funciona](LINK_DO_VIDEO)
+[Vídeo do Sprint 3: a história do cliente funcionando no emulador, a N1 e a N2 continuando, o padrão Strategy, o `flutter test` e o que não funciona](docs/sprint3/Equipe_6_tasksyncproflutter_N3.mp4)
 
-As cenas do app foram gravadas com a versão da `main` de 30/11/2026. O trecho do `flutter test` mostra a suíte com a correção da US04 (PR #23), com 114 testes.
+O arquivo também foi entregue junto com o zip na tarefa do Teams. As cenas do app foram gravadas com a versão da `main` de 30/11/2026. O trecho do `flutter test` mostra a suíte com a correção da US04 (PR #23), com 114 testes.
 
 ---
 
